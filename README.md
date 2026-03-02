@@ -86,6 +86,32 @@ pnpm add react-google-reviews
 
 The `<ReactGoogleReviews>` component renders Google reviews. You can supply Google reviews to the component automatically using the Featurable API or by manually fetching and passing reviews.
 
+### Using `data-review-items` in HTML
+
+If your root mount element contains a `data-review-items` attribute with a JSON array of review objects, the example/dev bootstrap will render using that data directly.
+
+```html
+<div
+  id="root"
+  data-review-items='[
+    {
+      "reviewId": "r1",
+      "reviewer": {
+        "displayName": "Ava Carter",
+        "profilePhotoUrl": "",
+        "isAnonymous": false
+      },
+      "starRating": 5,
+      "comment": "Great service and very responsive team.",
+      "createTime": "2026-01-10T12:00:00.000Z",
+      "updateTime": "2026-01-10T12:00:00.000Z"
+    }
+  ]'
+></div>
+```
+
+When `data-review-items` is present and valid, it is used instead of fetching by `featurableId`.
+
 ### Using the Featurable API (recommended)
 
 Prerequisites:

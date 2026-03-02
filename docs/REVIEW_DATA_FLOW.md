@@ -38,6 +38,18 @@ When using widget API version `v2`, responses are transformed into `GoogleReview
 
 ## Review sources
 
+### 0) HTML attribute (`data-review-items`)
+
+In app/example bootstraps, if the root element contains `data-review-items` (JSON array), that data is parsed into `GoogleReview[]` and used directly.
+
+Current bootstrap files supporting this:
+- `src/app/index.tsx`
+- `example/index.tsx`
+
+Behavior:
+- If `data-review-items` exists and parses to a non-empty array, widget renders from that data.
+- If attribute is missing/invalid/empty, widget falls back to `featurableId` API fetch flow.
+
 ### 1) Featurable API (client-side fetch)
 
 In `src/components/ReactGoogleReviews/ReactGoogleReviews.tsx`, when `featurableId` is provided:
