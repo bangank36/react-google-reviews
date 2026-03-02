@@ -44,6 +44,13 @@ documentation can also be found at
 
 Documentation and examples at [https://featurable.com/docs/react-google-reviews](https://featurable.com/docs/react-google-reviews). Source code at [https://github.com/Featurable/react-google-reviews](https://github.com/Featurable/react-google-reviews).
 
+## Repository Notes
+
+For contributors and maintainers, see:
+
+- [Repository Overview](docs/REPO_OVERVIEW.md)
+- [Review Data Flow (schema + source)](docs/REVIEW_DATA_FLOW.md)
+
 ## Demo
 
 Check out the [live demo](https://featurable.com/docs/react-google-reviews#live-demo) to see the React Google Reviews library in action.
