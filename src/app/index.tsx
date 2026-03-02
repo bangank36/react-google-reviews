@@ -1,6 +1,29 @@
+import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ReactGoogleReviews } from '../components';
 import { GoogleReview } from '../types/review';
+
+type ReviewSource = 'attribute' | 'squarespace' | 'featurable';
+
+type SquarespaceReview = {
+    id: string;
+    reviewDate?: string;
+    starRating?: number;
+    text?: string;
+    userFirstName?: string;
+    userLastName?: string;
+    visible?: boolean;
+};
+
+type SquarespaceReviewsResponse = {
+    productReviews?: SquarespaceReview[];
+    nextPage?: number | null;
+};
+
+type SquarespaceSummaryResponse = {
+    numberOfReviews?: number;
+    averageReviewRating?: number;
+};
 
 const parseReviewItems = (value: string | undefined): GoogleReview[] | null => {
     if (!value) return null;
@@ -35,45 +58,268 @@ const parseReviewItems = (value: string | undefined): GoogleReview[] | null => {
     }
 };
 
+const parsePositiveInteger = (value: string | undefined): number | null => {
+    if (!value) return null;
+
+    const parsed = Number(value);
+    if (!Number.isInteger(parsed) || parsed <= 0) return null;
+
+    return parsed;
+};
+
+const clampStarRating = (rating?: number): number => {
+    if (typeof rating !== 'number' || Number.isNaN(rating)) {
+        return 5;
+    }
+
+    return Math.max(1, Math.min(5, rating));
+};
+
+const toDisplayName = (firstName?: string, lastName?: string): string => {
+    const fullName = `${firstName?.trim() ?? ''} ${lastName?.trim() ?? ''}`.trim();
+    return fullName || 'Anonymous';
+};
+
+const mapSquarespaceReview = (review: SquarespaceReview, index: number): GoogleReview => {
+    const displayName = toDisplayName(review.userFirstName, review.userLastName);
+
+    return {
+        reviewId: review.id ?? String(index + 1),
+        reviewer: {
+            displayName,
+            profilePhotoUrl: '',
+            isAnonymous: displayName === 'Anonymous',
+        },
+        comment: review.text ?? '',
+        starRating: clampStarRating(review.starRating),
+        createTime: review.reviewDate ?? new Date().toISOString(),
+        updateTime: review.reviewDate ?? new Date().toISOString(),
+    };
+};
+
+const fetchSquarespacePage = async (apiUrl: string, page: number): Promise<SquarespaceReviewsResponse> => {
+    const requestUrl = new URL(apiUrl);
+    requestUrl.searchParams.set('page', String(page));
+
+    const res = await fetch(requestUrl.toString(), {
+        method: 'GET',
+    });
+
+    if (!res.ok) {
+        throw new Error(`Failed to fetch Squarespace reviews page ${page} (HTTP ${res.status}).`);
+    }
+
+    return (await res.json()) as SquarespaceReviewsResponse;
+};
+
+const fetchSquarespaceSummary = async (summaryUrl: string): Promise<SquarespaceSummaryResponse> => {
+    const res = await fetch(summaryUrl, {
+        method: 'GET',
+    });
+
+    if (!res.ok) {
+        throw new Error(`Failed to fetch Squarespace reviews summary (HTTP ${res.status}).`);
+    }
+
+    return (await res.json()) as SquarespaceSummaryResponse;
+};
+
 const container = document.getElementById('root')!;
 const root = createRoot(container);
-const reviewItems = parseReviewItems(container.dataset.reviewItems);
-const averageRating =
-    reviewItems && reviewItems.length > 0
-        ? reviewItems.reduce((sum, review) => sum + review.starRating, 0) / reviewItems.length
-        : null;
+const configuredSource =
+    (container.dataset.reviewSource as ReviewSource | undefined) ??
+    (container.dataset.reviewItems ? 'attribute' : 'featurable');
+const configuredReviewItems = parseReviewItems(container.dataset.reviewItems);
+const configuredReviewSourceUrl = container.dataset.reviewSourceUrl;
+const configuredReviewSummaryUrl = container.dataset.reviewSummaryUrl;
+const configuredReviewLimit = parsePositiveInteger(container.dataset.reviewLimit);
 
-root.render(
-    <div>
-        <h1>react-google-reviews</h1>
+const App = () => {
+    const [reviews, setReviews] = useState<GoogleReview[] | null>(
+        configuredSource === 'attribute' ? configuredReviewItems : null
+    );
+    const [totalReviewCount, setTotalReviewCount] = useState<number | null>(
+        configuredSource === 'attribute' && configuredReviewItems ? configuredReviewItems.length : null
+    );
+    const [averageRating, setAverageRating] = useState<number | null>(
+        configuredSource === 'attribute' && configuredReviewItems
+            ? configuredReviewItems.reduce((sum, review) => sum + review.starRating, 0) / configuredReviewItems.length
+            : null
+    );
+    const [isLoading, setIsLoading] = useState(configuredSource === 'squarespace');
+    const [error, setError] = useState<string | null>(null);
 
-        {reviewItems ? (
-            <>
-                <h2>Carousel from data-review-items:</h2>
-                <ReactGoogleReviews layout="carousel" reviews={reviewItems} />
+    useEffect(() => {
+        if (configuredSource !== 'squarespace') {
+            return;
+        }
 
-                <h2>Badge from data-review-items:</h2>
-                <ReactGoogleReviews
-                    layout="badge"
-                    reviews={reviewItems}
-                    totalReviewCount={reviewItems.length}
-                    averageRating={averageRating ?? 5}
-                />
-            </>
-        ) : (
-            <>
-                <h2>Carousel v1:</h2>
-                <ReactGoogleReviews featurableId="example" layout="carousel" widgetVersion="v1" />
+        if (!configuredReviewSourceUrl) {
+            setError('Missing data-review-source-url for squarespace source.');
+            setIsLoading(false);
+            return;
+        }
 
-                <h2>Badge v1:</h2>
-                <ReactGoogleReviews featurableId="example" layout="badge" widgetVersion="v1" />
+        let cancelled = false;
 
-                <h2>Carousel v2:</h2>
-                <ReactGoogleReviews featurableId="example" layout="carousel" widgetVersion="v2" />
+        const loadSquarespaceReviews = async () => {
+            try {
+                setIsLoading(true);
+                setError(null);
 
-                <h2>Badge v2:</h2>
-                <ReactGoogleReviews featurableId="example" layout="badge" widgetVersion="v2" />
-            </>
-        )}
-    </div>
-);
+                let summaryTotal: number | null = null;
+                let summaryAverage: number | null = null;
+
+                if (configuredReviewSummaryUrl) {
+                    const summary = await fetchSquarespaceSummary(configuredReviewSummaryUrl);
+
+                    summaryTotal = typeof summary.numberOfReviews === 'number' ? summary.numberOfReviews : null;
+                    summaryAverage =
+                        typeof summary.averageReviewRating === 'number' ? summary.averageReviewRating : null;
+                }
+
+                const allReviews: GoogleReview[] = [];
+                let page = 0;
+                const requestedLimit = configuredReviewLimit;
+                const targetCount = requestedLimit ?? Number.POSITIVE_INFINITY;
+
+                while (allReviews.length < targetCount) {
+                    const pageData = await fetchSquarespacePage(configuredReviewSourceUrl, page);
+                    const pageReviews =
+                        pageData.productReviews
+                            ?.filter((review) => review.visible !== false)
+                            .map((review, index) => mapSquarespaceReview(review, allReviews.length + index)) ?? [];
+
+                    if (pageReviews.length === 0) {
+                        break;
+                    }
+
+                    allReviews.push(...pageReviews);
+
+                    const nextPage = pageData.nextPage;
+                    if (typeof nextPage !== 'number' || nextPage === page) {
+                        break;
+                    }
+
+                    page = nextPage;
+                }
+
+                const finalReviews = Number.isFinite(targetCount) ? allReviews.slice(0, targetCount) : allReviews;
+                const computedAverage =
+                    finalReviews.length > 0
+                        ? finalReviews.reduce((sum, review) => sum + review.starRating, 0) / finalReviews.length
+                        : 5;
+
+                if (!cancelled) {
+                    setReviews(finalReviews);
+                    setTotalReviewCount(summaryTotal ?? finalReviews.length);
+                    setAverageRating(summaryAverage ?? computedAverage);
+                    setIsLoading(false);
+                }
+            } catch (fetchError) {
+                if (!cancelled) {
+                    setError(fetchError instanceof Error ? fetchError.message : 'Failed to load squarespace reviews.');
+                    setIsLoading(false);
+                }
+            }
+        };
+
+        loadSquarespaceReviews();
+
+        return () => {
+            cancelled = true;
+        };
+    }, []);
+
+    const sourceTitle = configuredSource === 'squarespace' ? 'Squarespace source' : 'Attribute source';
+    const hasResolvedReviews =
+        !!reviews && reviews.length > 0 && totalReviewCount !== null && averageRating !== null;
+
+    return (
+        <div>
+            <h1>react-google-reviews</h1>
+
+            {isLoading && configuredSource === 'squarespace' && <p>Loading squarespace reviews...</p>}
+
+            {error && <p>{error}</p>}
+
+            {hasResolvedReviews ? (
+                <>
+                    <h2>Carousel ({sourceTitle})</h2>
+                    <ReactGoogleReviews layout="carousel" reviews={reviews} />
+
+                    <h2>Badge ({sourceTitle})</h2>
+                    <ReactGoogleReviews
+                        layout="badge"
+                        reviews={reviews}
+                        totalReviewCount={totalReviewCount}
+                        averageRating={averageRating}
+                    />
+
+                    <h2>Custom ({sourceTitle})</h2>
+                    <ReactGoogleReviews
+                        layout="custom"
+                        reviews={reviews}
+                        renderer={(reviews) => (
+                            <ul>
+                                {reviews.map((review) => (
+                                    <li key={review.reviewId ?? review.comment}>
+                                        {review.reviewer.displayName}: {review.comment}
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    />
+                </>
+            ) : (
+                <>
+                    <h2>Carousel (Featurable v1)</h2>
+                    <ReactGoogleReviews featurableId="example" layout="carousel" widgetVersion="v1" />
+
+                    <h2>Badge (Featurable v1)</h2>
+                    <ReactGoogleReviews featurableId="example" layout="badge" widgetVersion="v1" />
+
+                    <h2>Custom (Featurable v1)</h2>
+                    <ReactGoogleReviews
+                        featurableId="example"
+                        layout="custom"
+                        widgetVersion="v1"
+                        renderer={(reviews) => (
+                            <ul>
+                                {reviews.map((review) => (
+                                    <li key={review.reviewId ?? review.comment}>
+                                        {review.reviewer.displayName}: {review.comment}
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    />
+
+                    <h2>Carousel (Featurable v2)</h2>
+                    <ReactGoogleReviews featurableId="example" layout="carousel" widgetVersion="v2" />
+
+                    <h2>Badge (Featurable v2)</h2>
+                    <ReactGoogleReviews featurableId="example" layout="badge" widgetVersion="v2" />
+
+                    <h2>Custom (Featurable v2)</h2>
+                    <ReactGoogleReviews
+                        featurableId="example"
+                        layout="custom"
+                        widgetVersion="v2"
+                        renderer={(reviews) => (
+                            <ul>
+                                {reviews.map((review) => (
+                                    <li key={review.reviewId ?? review.comment}>
+                                        {review.reviewer.displayName}: {review.comment}
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
+                    />
+                </>
+            )}
+        </div>
+    );
+};
+
+root.render(<App />);

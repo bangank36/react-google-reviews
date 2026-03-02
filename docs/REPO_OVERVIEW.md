@@ -42,3 +42,4 @@ From `package.json`:
 - Response compatibility (v2 -> v1): `src/utils/apiTransformers.ts`
 - Review model definitions: `src/types/review.ts`
 - Google Places fetch helper: `src/lib/fetchPlaceReviews.ts`
+- Squarespace fetch helper: `src/lib/fetchSquarespaceReviews.ts`

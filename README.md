@@ -172,6 +172,36 @@ export default ReviewsPage;
 > [!NOTE]
 > The Google Places API **only returns the 5 most recent reviews.** If you need more reviews or want to customize which reviews are returned, consider using the [free Featurable API](https://featurable.com/).
 
+### Using a Squarespace reviews API endpoint
+
+If your site stores product reviews in Squarespace, you can fetch and map them to `ReactGoogleReview[]` using `dangerouslyFetchSquarespaceReviews`.
+
+```jsx
+import {
+  ReactGoogleReviews,
+  dangerouslyFetchSquarespaceReviews,
+} from "react-google-reviews";
+import "react-google-reviews/dist/index.css";
+
+async function ReviewsPage() {
+  const apiUrl = "https://snapshot.beyondspace-admin.workers.dev/snapshot?package=datepicker-field&url=https://obladee.ca/api/commerce/product/reviews?productId=5fc85492b74dd54858d56907&page=0&size=5&websiteId=5c8ea35a9d41496985bb71cc";
+
+  const response = await dangerouslyFetchSquarespaceReviews(apiUrl);
+  if (!response.success) {
+    return <div>Failed to load reviews.</div>;
+  }
+
+  return (
+    <ReactGoogleReviews
+      layout="carousel"
+      reviews={response.reviews}
+    />
+  );
+}
+```
+
+This helper maps Squarespace review fields (for example `id`, `reviewDate`, `text`, `userFirstName`, `userLastName`, `starRating`) into the `ReactGoogleReview` shape used by the widget.
+
 ## Configuration
 
 ### Layout

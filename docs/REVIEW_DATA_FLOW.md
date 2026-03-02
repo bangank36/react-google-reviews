@@ -72,6 +72,37 @@ In `src/lib/fetchPlaceReviews.ts`:
 
 > Important: this helper warns/fails in browser contexts to avoid exposing API keys.
 
+### 3) Squarespace product reviews API helper (server-side)
+
+In `src/lib/fetchSquarespaceReviews.ts`:
+- `dangerouslyFetchSquarespaceReviews(apiUrl)`
+- Calls your Squarespace product reviews endpoint
+- Maps Squarespace payload into `GoogleReview[]`
+  - `id` -> `reviewId`
+  - `reviewDate` -> `createTime` and `updateTime`
+  - `text` -> `comment`
+  - `starRating` -> `starRating`
+  - `userFirstName` + `userLastName` -> `reviewer.displayName`
+- Returns `{ success: true, reviews, nextPage }` or `{ success: false, error }`
+
+This helper supports responses like:
+
+```json
+{
+  "productReviews": [
+    {
+      "id": "69a37fdaf8e0de60b556df9e",
+      "reviewDate": "2026-02-28T23:52:58.055Z",
+      "starRating": 5,
+      "text": "...",
+      "userFirstName": "Marina",
+      "userLastName": "Reardigan"
+    }
+  ],
+  "nextPage": 1
+}
+```
+
 ## Normalization path
 
 `src/utils/apiTransformers.ts` contains:
